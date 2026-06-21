@@ -516,20 +516,18 @@ static inline void VBAP_calc_gain_factors(VBAP * unit)
 		unit->x_ele = elevation;
 		unit->x_spread = spread;
 
-		if(unit->x_lsset_available ==1){
-			vbap(g,ls, unit);
-			for(i=0;i<unit->x_num_ls;i++)
-				final_gs[i]=0.0;
-			for(i=0;i<unit->x_dimension;i++){
-				final_gs[ls[i]-1]=g[i];
-			}
-			if(unit->x_spread != 0){
-				spread_it(unit,final_gs);
-			}
-//			for(i=0; i < unit->mNumOutputs; i++){
-//				printf("chan %i: %f\n", i, final_gs[i] );
-//			}
-		}
+        vbap(g,ls, unit);
+        for(i=0;i<unit->x_num_ls;i++)
+            final_gs[i]=0.0;
+        for(i=0;i<unit->x_dimension;i++){
+            final_gs[ls[i]-1]=g[i];
+        }
+        if(unit->x_spread != 0){
+            spread_it(unit,final_gs);
+        }
+//        for(i=0; i < unit->mNumOutputs; i++){
+//            printf("chan %i: %f\n", i, final_gs[i] );
+//        }
 	}
 }
 
@@ -663,6 +661,9 @@ static void VBAP_Ctor(VBAP* unit)
     unit->x_dimension = dim;
     unit->x_num_ls = num_ls;
     unit->x_num_lssets = numSets;
+    
+    // uninitialized controls trigger re-calc in VBAP_calc_gain_factors:
+    // NaNs are not equal to any floating point number
     unit->x_azi = unit->x_ele = unit->x_spread = std::numeric_limits<float>::quiet_NaN();
 
     unit->final_gs = (float*)RTAlloc(unit->mWorld, numOutputs * sizeof(float));
@@ -698,13 +699,6 @@ static void VBAP_Ctor(VBAP* unit)
 	}
 	//printf("vbap: Loudspeaker setup configured!\n");
 
-    // initialise interpolation levels and outputs
-    for (int i=0; i<numOutputs; ++i) {
-        unit->m_chanamp[i] = 0;
-        ZOUT0(i) = 0.f;
-    }
-
-
 #ifdef NOVA_SIMD
 	if (!(BUFLENGTH & 15))
 		SETCALC(VBAP_next_simd);
@@ -712,35 +706,13 @@ static void VBAP_Ctor(VBAP* unit)
 #endif
 		SETCALC(VBAP_next);
 
-	ZOUT0(0) = ZIN0(0);
-	unit->x_azi = ZIN0(2);
-	unit->x_ele = ZIN0(3);
-	unit->x_spread_base[0] = 0.0;
-	unit->x_spread_base[1] = 1.0;
-	unit->x_spread_base[2] = 0.0;
-	unit->x_spread = ZIN0(4);
-	
-	// calculate initial gain factors
-	float g[3];
-	int ls[3];
-	float *final_gs = unit->final_gs;
-	
-	if(unit->x_lsset_available ==1){
-		vbap(g,ls, unit);
-		for(i=0;i<unit->x_num_ls;i++)
-			final_gs[i]=0.0; 			
-		for(i=0;i<unit->x_dimension;i++){
-			final_gs[ls[i]-1]=g[i];  
-		}
-		if(unit->x_spread != 0){
-			spread_it(unit,final_gs);
-		}
-
-	} else {
-		// if the ls data was bad, just set every gain to 0 and bail
-		for(i=0;i<unit->x_num_ls;i++)
-			final_gs[i]=0.f;
-    }
+    // init gains
+    VBAP_calc_gain_factors(unit);
+    // init channel amps to avoid fade-in from zero
+    for(i=0;i<unit->x_num_ls;i++)
+        unit->m_chanamp[i] = unit->final_gs[i];
+    
+    VBAP_next(unit, 1); // don't call the SIMD _next with one sample!
 }
 
 
