@@ -610,7 +610,10 @@ static void VBAP_Ctor(VBAP* unit)
 		ZOUT0(i) = 0.f;
 	}
 
-	// [dim, numSpeakers, [chanOffsets 0-2, invmx 0-8, [lp1, lp2, lp2].x, sim.y, sim.z] * sets.size].flat
+    // fbufnum data structure:
+    // 2D: [dim, numSpeakers, numSets * [pairChanIndices (1x2), invmtx (2x2), fwdmtx (2x2)]].flat
+    // 3D: [dim, numSpeakers, numSets * [tripChanIndices (1x3), invmtx (3x3), spkcoords (3x3)]].flat
+    // Size of this buffer factors to: 2 + (numSets * (dim + (dim * dim) + (dim * dim)))
 	float fbufnum = ZIN0(1);
 	uint32 ibufnum = (uint32)fbufnum;
 	World *world = unit->mWorld;
@@ -638,20 +641,22 @@ static void VBAP_Ctor(VBAP* unit)
 	unit->x_lsset_available = 1;
 
 	if(((dim != 2) && (dim != 3)) || (unit->x_num_ls < 2)) {
-		printf("vbap: Error in loudspeaker data. Bufnum: %i\n", (int)fbufnum);
+		printf("vbap: Error in loudspeaker data. Dimension must be 2 or 3, and there must be at least 2 loudspeakers. Bufnum: %i\n", (int)fbufnum);
 		unit->x_lsset_available = 0;
 		// do something else here
 	}
 
     // vbap.sc: data_length = 2 + (numSets  * (dim + (dim * dim) + (dim * dim)));
-    numSets = (dataLength - 2) / (dim + (dim * dim) + (dim * dim));
-	unit->x_num_lssets = numSets;
+    int stride = dim + 2 * dim * dim;
+    int payload = dataLength - 2;
+    numSets = payload / stride;
+    unit->x_num_lssets = numSets;
 
-	if(numSets <= 0){
-		printf("vbap: Error in loudspeaker data. Bufnum: %i\n", (int)fbufnum);
-		unit->x_lsset_available=0;
-//		return;
-	}
+    if (numSets <= 0 || (payload % stride) != 0) {
+        printf("vbap: Error in loudspeaker data. Size of the loudspeaker data buffer (%d) doesn't match what's expected for given the number of loudspeaker sets (%d) and the loudspeaker array dimension (%d). Bufnum: %i\n",
+               dataLength, numSets, dim, (int)fbufnum);
+        unit->x_lsset_available = 0;
+    }
 
     unit->x_set_inv_matx = (float**)RTAlloc(unit->mWorld, numSets * sizeof(float*));
     unit->x_set_matx = (float**)RTAlloc(unit->mWorld, numSets * sizeof(float*));
