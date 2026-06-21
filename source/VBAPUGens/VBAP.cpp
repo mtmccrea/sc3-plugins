@@ -594,7 +594,6 @@ static inline_functions void VBAP_next_simd(VBAP *unit, int inNumSamples)
 }
 #endif
 
-// needs to check that numOutputs and x_ls_amount match!!
 static void VBAP_Ctor(VBAP* unit)
 {
 	//printf("VBAP-1.0.3.2\n");
@@ -622,16 +621,18 @@ static void VBAP_Ctor(VBAP* unit)
 	}
 
     // Validate data header: dimension and number of loudspeakers
+    bool passing = true;
 	int dim = (int)(buf->data[datapointer++]); // 2D or 3D
     int num_ls = (int)(buf->data[datapointer++]); // number of loudspeakers
     
-	if(((dim != 2) && (dim != 3)) || (unit->x_num_ls < 2)) {
-		printf("vbap: Error in loudspeaker data. Dimension must be 2 or 3, and there must be at least 2 loudspeakers. Bufnum: %i\n", (int)fbufnum);
-		unit->x_lsset_available = 0;
-        SETCALC(*ClearUnitOutputs);
-        ClearUnitOutputs(unit, 1);
-        unit->mDone = true;
-        return;
+    if(numOutputs != num_ls) {
+        printf("VBAP Error: ugen's numOutputs (%d) does not match the number of loudspeakers reported in the loudspeaker buffer (%d). Bufnum: %i\n", numOutputs, num_ls, (int)fbufnum);
+        passing = false;
+    }
+    
+	if(((dim != 2) && (dim != 3)) || (num_ls < 2)) {
+		printf("VBAP Error: Error in loudspeaker data. Dimension must be 2 or 3 (%d specified), and there must be at least 2 loudspeakers (%d provided). Bufnum: %i\n", dim, num_ls, (int)fbufnum);
+        passing = false;
 	}
 
     // Validate loudspeaker set payload
@@ -646,16 +647,19 @@ static void VBAP_Ctor(VBAP* unit)
     int numSets = payload / stride;
 
     if (numSets <= 0 || (payload % stride) != 0) {
-        printf("vbap: Error in loudspeaker data. Size of the loudspeaker data buffer (%d) doesn't match what's expected for given the number of loudspeaker sets (%d) and the loudspeaker array dimension (%d). Bufnum: %i\n",
+        printf("VBAP error: Error in loudspeaker data. Size of the loudspeaker data buffer (%d) doesn't match what's expected for given the number of loudspeaker sets (%d) and the loudspeaker array dimension (%d). Bufnum: %i\n",
                dataLength, numSets, dim, (int)fbufnum);
+        passing = false;
+    }
+    
+    if(!passing) {
         unit->x_lsset_available = 0;
         SETCALC(*ClearUnitOutputs);
         ClearUnitOutputs(unit, 1);
-        unit->mDone = true;
         return;
     }
     
-    /* ... loudspeaker data buffer is validated, we can init vars and alloc memory */
+    /* ... loudspeaker data buffer is validated, we can now init vars and alloc memory */
     unit->x_lsset_available = 1;
     
     unit->x_dimension = dim;
@@ -722,6 +726,7 @@ static void VBAP_Dtor(VBAP* unit)
     if (unit->x_lsset_available > 0) { // only free if initialization occured
         int counter = unit->x_num_lssets;
         RTFree(unit->mWorld, unit->final_gs);
+        RTFree(unit->mWorld, unit->m_chanamp);
         
         for(int i=0; i<counter; i++){
             RTFree(unit->mWorld, unit->x_set_inv_matx[i]);
