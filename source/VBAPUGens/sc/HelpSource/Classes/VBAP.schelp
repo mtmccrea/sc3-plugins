@@ -27,7 +27,6 @@ A value from 0-100. When 0, if the signal is panned exactly to a speaker locatio
 
 examples::
 code::
-Server.default = s = Server.internal;
 // 2D
 a = VBAPSpeakerArray.new(2, [0, 45, 90, 135, 180, -135, -90, -45]); // 8 channel ring
 
