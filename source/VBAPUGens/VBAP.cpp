@@ -600,21 +600,13 @@ static inline_functions void VBAP_next_simd(VBAP *unit, int inNumSamples)
 static void VBAP_Ctor(VBAP* unit)
 {
 	//printf("VBAP-1.0.3.2\n");
-	int numOutputs = unit->mNumOutputs, numSets=0, datapointer=0, setpointer=0, i;
-	
-    unit->m_chanamp = (float*)RTAlloc(unit->mWorld, numOutputs * sizeof(float));
-    
-	// initialise interpolation levels and outputs
-	for (int i=0; i<numOutputs; ++i) {
-		unit->m_chanamp[i] = 0;
-		ZOUT0(i) = 0.f;
-	}
+    int numOutputs = unit->mNumOutputs;
+    int datapointer=0, setpointer=0;
+    int i;
 
-    // fbufnum data structure:
-    // 2D: [dim, numSpeakers, numSets * [pairChanIndices (1x2), invmtx (2x2), fwdmtx (2x2)]].flat
-    // 3D: [dim, numSpeakers, numSets * [tripChanIndices (1x3), invmtx (3x3), spkcoords (3x3)]].flat
-    // Size of this buffer factors to: 2 + (numSets * (dim + (dim * dim) + (dim * dim)))
-	float fbufnum = ZIN0(1);
+    /* Access loudspeaker data buffer, validate */
+
+    float fbufnum = ZIN0(1);
 	uint32 ibufnum = (uint32)fbufnum;
 	World *world = unit->mWorld;
 
@@ -631,33 +623,51 @@ static void VBAP_Ctor(VBAP* unit)
 		buf = world->mSndBufs + ibufnum;
 	}
 
-	int dataLength = buf->samples; // loudspeaker data buffer length
-	int dim = unit->x_dimension = (int)(buf->data[datapointer++]); // 2D or 3D
-	unit->x_num_ls = (int)(buf->data[datapointer++]); // number of loudspeakers
-
-	unit->x_azi = unit->x_ele = unit->x_spread = std::numeric_limits<float>::quiet_NaN();
-
-	unit->final_gs = (float*)RTAlloc(unit->mWorld, numOutputs * sizeof(float));
-	unit->x_lsset_available = 1;
-
+    // Validate data header: dimension and number of loudspeakers
+	int dim = (int)(buf->data[datapointer++]); // 2D or 3D
+    int num_ls = (int)(buf->data[datapointer++]); // number of loudspeakers
+    
 	if(((dim != 2) && (dim != 3)) || (unit->x_num_ls < 2)) {
 		printf("vbap: Error in loudspeaker data. Dimension must be 2 or 3, and there must be at least 2 loudspeakers. Bufnum: %i\n", (int)fbufnum);
 		unit->x_lsset_available = 0;
-		// do something else here
+        SETCALC(*ClearUnitOutputs);
+        ClearUnitOutputs(unit, 1);
+        unit->mDone = true;
+        return;
 	}
 
-    // vbap.sc: data_length = 2 + (numSets  * (dim + (dim * dim) + (dim * dim)));
-    int stride = dim + 2 * dim * dim;
-    int payload = dataLength - 2;
-    numSets = payload / stride;
-    unit->x_num_lssets = numSets;
+    // Validate loudspeaker set payload
+    // buffer data structure:
+    // 2D: [dim, numSpeakers, numSets * [pairChanIndices (1x2), invmtx (2x2), fwdmtx (2x2)]].flat
+    // 3D: [dim, numSpeakers, numSets * [tripChanIndices (1x3), invmtx (3x3), spkcoords (3x3)]].flat
+    // Size of this buffer factors to: 2 + (numSets * (dim + (dim * dim) + (dim * dim)))
+    // Confirm with vbap.sc: data_length = 2 + (numSets * (dim + (dim * dim) + (dim * dim)));
+    int dataLength = buf->samples;    // loudspeaker data buffer length
+    int payload = dataLength - 2;     // payload size without header
+    int stride = dim + 2 * dim * dim; // payload stride
+    int numSets = payload / stride;
 
     if (numSets <= 0 || (payload % stride) != 0) {
         printf("vbap: Error in loudspeaker data. Size of the loudspeaker data buffer (%d) doesn't match what's expected for given the number of loudspeaker sets (%d) and the loudspeaker array dimension (%d). Bufnum: %i\n",
                dataLength, numSets, dim, (int)fbufnum);
         unit->x_lsset_available = 0;
+        SETCALC(*ClearUnitOutputs);
+        ClearUnitOutputs(unit, 1);
+        unit->mDone = true;
+        return;
     }
+    
+    /* ... loudspeaker data buffer is validated, we can init vars and alloc memory */
+    unit->x_lsset_available = 1;
+    
+    unit->x_dimension = dim;
+    unit->x_num_ls = num_ls;
+    unit->x_num_lssets = numSets;
+    unit->x_azi = unit->x_ele = unit->x_spread = std::numeric_limits<float>::quiet_NaN();
 
+    unit->final_gs = (float*)RTAlloc(unit->mWorld, numOutputs * sizeof(float));
+    unit->m_chanamp = (float*)RTAlloc(unit->mWorld, numOutputs * sizeof(float));
+    
     unit->x_set_inv_matx = (float**)RTAlloc(unit->mWorld, numSets * sizeof(float*));
     unit->x_set_matx = (float**)RTAlloc(unit->mWorld, numSets * sizeof(float*));
     unit->x_lsset = (int**)RTAlloc(unit->mWorld, numSets * sizeof(int*));
@@ -668,27 +678,32 @@ static void VBAP_Ctor(VBAP* unit)
         unit->x_set_matx[i] = (float*)RTAlloc(unit->mWorld, 9 * sizeof(float));
         unit->x_lsset[i] = (int*)RTAlloc(unit->mWorld, 3 * sizeof(int));
     }
-	// probably sets should be created with rtalloc
+    
+    /* Read data from buffer into vars */
     int setCounter = numSets;
 	while(setCounter-- > 0){
 		for(i=0; i < unit->x_dimension; i++){
 			unit->x_lsset[setpointer][i]=(int)buf->data[datapointer++];
 		}
-
 		for(i=0; i < unit->x_dimension*unit->x_dimension; i++){
 			unit->x_set_inv_matx[setpointer][i]=buf->data[datapointer++];
-				/*				post("%d",deb++); */
 		}
 		if(unit->x_dimension == 2 || unit->x_dimension == 3){
 			for(i=0; i < unit->x_dimension*unit->x_dimension; i++){
 				unit->x_set_matx[setpointer][i]=buf->data[datapointer++];
-
 			}
 		}
 
 		setpointer++;
 	}
 	//printf("vbap: Loudspeaker setup configured!\n");
+
+    // initialise interpolation levels and outputs
+    for (int i=0; i<numOutputs; ++i) {
+        unit->m_chanamp[i] = 0;
+        ZOUT0(i) = 0.f;
+    }
+
 
 #ifdef NOVA_SIMD
 	if (!(BUFLENGTH & 15))
@@ -731,18 +746,21 @@ static void VBAP_Ctor(VBAP* unit)
 
 static void VBAP_Dtor(VBAP* unit)
 {
-    int counter = unit->x_num_lssets;
-	RTFree(unit->mWorld, unit->final_gs);
     
-    for(int i=0; i<counter; i++){
-        RTFree(unit->mWorld, unit->x_set_inv_matx[i]);
-        RTFree(unit->mWorld, unit->x_set_matx[i]);
-        RTFree(unit->mWorld, unit->x_lsset[i]);
+    if (unit->x_lsset_available > 0) { // only free if initialization occured
+        int counter = unit->x_num_lssets;
+        RTFree(unit->mWorld, unit->final_gs);
+        
+        for(int i=0; i<counter; i++){
+            RTFree(unit->mWorld, unit->x_set_inv_matx[i]);
+            RTFree(unit->mWorld, unit->x_set_matx[i]);
+            RTFree(unit->mWorld, unit->x_lsset[i]);
+        }
+        
+        RTFree(unit->mWorld, unit->x_set_inv_matx);
+        RTFree(unit->mWorld, unit->x_set_matx);
+        RTFree(unit->mWorld, unit->x_lsset);
     }
-    
-    RTFree(unit->mWorld, unit->x_set_inv_matx);
-    RTFree(unit->mWorld, unit->x_set_matx);
-    RTFree(unit->mWorld, unit->x_lsset);
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////
