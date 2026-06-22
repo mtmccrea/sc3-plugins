@@ -95,17 +95,17 @@ static float atorad = (2.0f * pi) / 360.0f;
 
 struct VBAP : Unit
 {
-	float x_azi;				/* panning direction azimuth */
-	float x_ele;				/* panning direction elevation */
-    float* *x_set_inv_matx;  /* inverse matrice for each loudspeaker set */
-    float* *x_set_matx;      /* matrice for each loudspeaker set */
-    int* *x_lsset;          /* channel numbers of loudspeakers in each LS set */
-	int x_lsset_available;			/* have loudspeaker sets been defined with define_loudspeakers */
-	int x_num_lssets;			/* number of loudspeaker sets (pairs or triplets) */
-	int x_num_ls;					  /* number of loudspeakers */
-	int x_dimension;					  /* 2 or 3 */
-	float x_spread;							/* speading amount of virtual source (0-100) */
-	float x_spread_base[3];				   /* used to create uniform spreading */
+	float x_azi;                /* panning direction azimuth */
+	float x_ele;                /* panning direction elevation */
+    float* *x_set_inv_matx;     /* inverse matrice for each loudspeaker set */
+    float* *x_set_matx;         /* matrice for each loudspeaker set */
+    int* *x_lsset;              /* channel numbers of loudspeakers in each LS set */
+	int x_lsset_available;      /* have loudspeaker sets been defined with define_loudspeakers */
+	int x_num_lssets;           /* number of loudspeaker sets (pairs or triplets) */
+	int x_num_ls;               /* number of loudspeakers */
+	int x_dimension;            /* 2 or 3 */
+	float x_spread;             /* speading amount of virtual source (0-100) */
+	float x_spread_base[3];     /* used to create uniform spreading */
 	float *final_gs;
 
 	float *m_chanamp;
@@ -635,13 +635,14 @@ static void VBAP_Ctor(VBAP* unit)
         passing = false;
 	}
 
-    // Validate loudspeaker set payload
-    // buffer data structure:
-    // 2D: [dim, numSpeakers, numSets * [pairChanIndices (1x2), invmtx (2x2), fwdmtx (2x2)]].flat
-    // 3D: [dim, numSpeakers, numSets * [tripChanIndices (1x3), invmtx (3x3), spkcoords (3x3)]].flat
-    // Size of this buffer factors to: 2 + (numSets * (dim + (dim * dim) + (dim * dim)))
-    // Confirm with vbap.sc: data_length = 2 + (numSets * (dim + (dim * dim) + (dim * dim)));
-    int dataLength = buf->samples;    // loudspeaker data buffer length
+    /*  Validate loudspeaker set payload.
+        buffer data structure:
+        2D: [dim, numSpeakers, numSets * [pairChanIndices (1x2), invmtx (2x2), fwdmtx (2x2)]].flat
+        3D: [dim, numSpeakers, numSets * [tripChanIndices (1x3), invmtx (3x3), spkcoords (3x3)]].flat
+        Size of this buffer factors to: 2 + (numSets * (dim + (dim * dim) + (dim * dim)))
+        This size should match data_length calc in vbap.sc
+     */
+    int dataLength = buf->samples;
     int payload = dataLength - 2;     // payload size without header
     int stride = dim + 2 * dim * dim; // payload stride
     int numSets = payload / stride;
@@ -659,15 +660,15 @@ static void VBAP_Ctor(VBAP* unit)
         return;
     }
     
-    /* ... loudspeaker data buffer is validated, we can now init vars and alloc memory */
+    /* Loudspeaker data buffer is now validated, init vars and alloc memory */
     unit->x_lsset_available = 1;
     
     unit->x_dimension = dim;
     unit->x_num_ls = num_ls;
     unit->x_num_lssets = numSets;
     
-    // uninitialized controls trigger re-calc in VBAP_calc_gain_factors:
-    // NaNs are not equal to any floating point number
+    // "uninitialized controls" will trigger re-calc in the initial call to _next
+    // because NaNs are not equal to any floating point number
     unit->x_azi = unit->x_ele = unit->x_spread = std::numeric_limits<float>::quiet_NaN();
 
     unit->final_gs = (float*)RTAlloc(unit->mWorld, numOutputs * sizeof(float));
@@ -684,7 +685,7 @@ static void VBAP_Ctor(VBAP* unit)
         unit->x_lsset[i] = (int*)RTAlloc(unit->mWorld, 3 * sizeof(int));
     }
     
-    /* Read data from buffer into vars */
+    /* Read data from loudspeaker data buffer into vars */
     int setCounter = numSets;
 	while(setCounter-- > 0){
 		for(i=0; i < unit->x_dimension; i++){
@@ -698,10 +699,8 @@ static void VBAP_Ctor(VBAP* unit)
 				unit->x_set_matx[setpointer][i]=buf->data[datapointer++];
 			}
 		}
-
 		setpointer++;
 	}
-	//printf("vbap: Loudspeaker setup configured!\n");
 
 #ifdef NOVA_SIMD
 	if (!(BUFLENGTH & 15))
@@ -712,7 +711,7 @@ static void VBAP_Ctor(VBAP* unit)
 
     // init gains
     VBAP_calc_gain_factors(unit);
-    // init channel amps to avoid fade-in from zero
+    // init channel amps to avoid fade-in from zero through the first block
     for(i=0;i<unit->x_num_ls;i++)
         unit->m_chanamp[i] = unit->final_gs[i];
     
