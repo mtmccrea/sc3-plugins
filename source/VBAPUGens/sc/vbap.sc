@@ -537,13 +537,16 @@ VBAPSpeakerArray {
 
 		var x1,x2,x3,x4;
 		var det;
-		var rad2ang = 360.0 / ( 2  * pi );
+		azi1 = azi1.degrad;
+		azi2 = azi2.degrad;
 
-		mat[0] = x1 = cos(azi1 / rad2ang);
-		mat[1] = x2 = sin(azi1 / rad2ang);
-		mat[2] = x3 = cos(azi2 / rad2ang);
-		mat[3] = x4 = sin(azi2 / rad2ang);
+		mat[0] = x1 = cos(azi1); // x1
+		mat[1] = x3 = cos(azi2); // x2
+		mat[2] = x2 = sin(azi1); // y1
+		mat[3] = x4 = sin(azi2); // y2
+
 		det = (x1 * x4) - ( x3 * x2 );
+
 		if(abs(det) <= 0.001, {
 			inv_mat[0] = 0.0;
 			inv_mat[1] = 0.0;
@@ -551,10 +554,10 @@ VBAPSpeakerArray {
 			inv_mat[3] = 0.0;
 			^false;
 		}, {
-			inv_mat[0] =   (x4 / det);
-			inv_mat[1] =  (x3.neg / det);
-			inv_mat[2] =   (x2.neg / det);
-			inv_mat[3] =    (x1 / det);
+			inv_mat[0] = x4 / det;
+			inv_mat[1] = x3.neg / det;
+			inv_mat[2] = x2.neg / det;
+			inv_mat[3] = x1 / det;
 			^true;
 		})
 	}
