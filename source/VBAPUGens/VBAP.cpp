@@ -427,12 +427,12 @@ static void vbap(float g[3], int ls[3], VBAP *x)
 
 	angle_to_cart(x->x_azi,x->x_ele,cartdir);
 	big_sm_g = -100000.0;	/* initial value for largest minimum gain value */
-	best_neg_g_am=3;		  /* how many negative values in this set */
+	best_neg_g_am = dim;		  /* how many negative values in this set */
 
 
 	for(i=0;i<x->x_num_lssets;i++){
 		small_g = 10000000.0;
-		neg_g_am = 3;
+		neg_g_am = dim;
 		for(j=0;j<dim;j++){
 			gtmp[j]=0.0;
 			for(k=0;k<dim;k++)
@@ -446,15 +446,11 @@ static void vbap(float g[3], int ls[3], VBAP *x)
 			big_sm_g = small_g;
 			best_neg_g_am = neg_g_am;
 			winner_set=i;
-			g[0]=gtmp[0]; g[1]=gtmp[1];
-			ls[0]= x->x_lsset[i][0]; ls[1]= x->x_lsset[i][1];
-			if(dim==3){
-				g[2]=gtmp[2];
-				ls[2]= x->x_lsset[i][2];
-			} else {
-				g[2]=0.0;
-				ls[2]=0;
-			}
+            for(j = 0; j < dim; j++) {
+                g[j] = gtmp[j];
+                ls[j] = x->x_lsset[i][j];
+            }
+            if (dim < 3) { g[2] = 0.0; ls[2] = 0; } // third slot unused for 2D
 		}
 	}
 
@@ -509,7 +505,7 @@ static inline void VBAP_calc_gain_factors(VBAP * unit)
 	// only recalculate gain factors if inputs have changed
 	if((azimuth != unit->x_azi) || (elevation != unit->x_ele) || (spread != unit->x_spread)){
 
-		float g[3];
+		float g[3]; // note only 2 slots used in 2D case
 		int ls[3];
 		int i;
 
