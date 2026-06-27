@@ -399,26 +399,26 @@ static void vbap(float g[3], int ls[3], VBAP *x)
 	int dim = x->x_dimension;
 	int neg_g_am, best_neg_g_am;
 	
-    // new from PD
-    // transfering the azimuth angle to a decent value
-    if(x->x_azi > 360.0 || x->x_azi < -360.0)
-        x->x_azi = fmod(x->x_azi, 360.0);
-    if(x->x_azi > 180.0)
-        x->x_azi -= 360.0;
-    if(x->x_azi < -179.0)
-        x->x_azi += 360.0;
-    
-  	
-    // transferring the elevation to a decent value
-    if(dim == 3){
-        if(x->x_ele > 360.0 || x->x_ele < -360.0)
-            x->x_ele = fmod(x->x_ele, 360.0);
-        if(x->x_ele > 180.0)
-            x->x_ele -= 360.0;
-        if(x->x_ele < -179.0)
-            x->x_ele += 360.0;
-    } else
-        x->x_ele = 0.0;
+//    // new from PD
+//    // transfering the azimuth angle to a decent value
+//    if(x->x_azi > 360.0 || x->x_azi < -360.0)
+//        x->x_azi = fmod(x->x_azi, 360.0);
+//    if(x->x_azi > 180.0)
+//        x->x_azi -= 360.0;
+//    if(x->x_azi < -179.0)
+//        x->x_azi += 360.0;
+//    
+//  	
+//    // transferring the elevation to a decent value
+//    if(dim == 3){
+//        if(x->x_ele > 360.0 || x->x_ele < -360.0)
+//            x->x_ele = fmod(x->x_ele, 360.0);
+//        if(x->x_ele > 180.0)
+//            x->x_ele -= 360.0;
+//        if(x->x_ele < -179.0)
+//            x->x_ele += 360.0;
+//    } else
+//        x->x_ele = 0.0;
 	
 	/* go through all defined loudspeaker sets and find the set which
 		// has all positive values. If such is not found, set with largest
@@ -459,30 +459,35 @@ static void vbap(float g[3], int ls[3], VBAP *x)
 		// gain values. This happens when the virtual source is outside of
 		// all loudspeaker sets. */
 	
-    bool gains_clamped = false;
+    bool src_out_of_bounds = false;
     for(i=0;i<dim;i++) {
         if(g[i]<-0.01) {
             g[i]=0.0001;
-            gains_clamped = true;
+            src_out_of_bounds = true;
         }
     }
     
-    if(gains_clamped) {
-        float * setmtx = &x->x_set_matx[winner_set][0];
-        if (dim == 3) {
-            new_cartdir[0] = setmtx[0] * g[0] + setmtx[1] * g[1] + setmtx[2] * g[2];
-            new_cartdir[1] = setmtx[3] * g[0] + setmtx[4] * g[1] + setmtx[5] * g[2];
-            new_cartdir[2] = setmtx[6] * g[0] + setmtx[7] * g[1] + setmtx[8] * g[2];
-        } else {
-            new_cartdir[0] = setmtx[0] * g[0] + setmtx[1] * g[1];
-            new_cartdir[1] = setmtx[2] * g[0] + setmtx[3] * g[1];
-            new_cartdir[2] = 0.f;
-        }
-        
-        cart_to_angle(new_cartdir, new_angle_dir);
-        x->x_azi = (new_angle_dir[0]);
-        x->x_ele = (new_angle_dir[1]);
+    if(src_out_of_bounds) {
+        for(i = 0; i < dim; i++)
+            g[i] = 0.0;
     }
+    
+//    if(src_out_of_bounds) {
+//        float * setmtx = &x->x_set_matx[winner_set][0];
+//        if (dim == 3) {
+//            new_cartdir[0] = setmtx[0] * g[0] + setmtx[1] * g[1] + setmtx[2] * g[2];
+//            new_cartdir[1] = setmtx[3] * g[0] + setmtx[4] * g[1] + setmtx[5] * g[2];
+//            new_cartdir[2] = setmtx[6] * g[0] + setmtx[7] * g[1] + setmtx[8] * g[2];
+//        } else {
+//            new_cartdir[0] = setmtx[0] * g[0] + setmtx[1] * g[1];
+//            new_cartdir[1] = setmtx[2] * g[0] + setmtx[3] * g[1];
+//            new_cartdir[2] = 0.f;
+//        }
+        
+//        cart_to_angle(new_cartdir, new_angle_dir);
+//        x->x_azi = (new_angle_dir[0]);
+//        x->x_ele = (new_angle_dir[1]);
+//    }
     
     power = sqrt(g[0]*g[0] + g[1]*g[1] + g[2]*g[2]);
     g[0] /= power;
@@ -501,6 +506,31 @@ static inline void VBAP_calc_gain_factors(VBAP * unit)
 	float spread = ZIN0(4);
 
 	float *final_gs = unit->final_gs;
+    
+    azimuth = sc_wrap(azimuth, -180.f, 180.f);
+    elevation = sc_wrap(elevation, -180.f, 180.f);
+    
+//    // new from PD
+//    // wrap azimuth into +/- 180 degrees
+//    if(azimuth > 360.0 || azimuth < -360.0)
+//        azimuth = fmod(azimuth, 360.0);
+//    if(azimuth > 180.0)
+//        azimuth -= 360.0;
+//    if(azimuth < -179.0)
+//        azimuth += 360.0;
+//    
+//      
+//    // wrap elevation into +/- 180 degrees
+//    if(unit->x_dimension == 3){
+//        if(elevation > 360.0 || elevation < -360.0)
+//            elevation = fmod(elevation, 360.0);
+//        if(elevation > 180.0)
+//            elevation -= 360.0;
+//        if(elevation < -179.0)
+//            elevation += 360.0;
+//    } else
+//        elevation = 0.0;
+    
 
 	// only recalculate gain factors if inputs have changed
 	if((azimuth != unit->x_azi) || (elevation != unit->x_ele) || (spread != unit->x_spread)){
@@ -675,7 +705,6 @@ static void VBAP_Ctor(VBAP* unit)
     unit->x_set_matx = (float**)RTAlloc(unit->mWorld, numSets * sizeof(float*));
     unit->x_lsset = (int**)RTAlloc(unit->mWorld, numSets * sizeof(int*));
     
-    // TODO: why are these a fixed size of 3 x 3? are 2D sets treated as 3D?
     for(i=0; i<numSets; i++){
         unit->x_set_inv_matx[i] = (float*)RTAlloc(unit->mWorld, (dim * dim) * sizeof(float));
         unit->x_set_matx[i] = (float*)RTAlloc(unit->mWorld, (dim * dim) * sizeof(float));
