@@ -439,7 +439,7 @@ void SMS_Ctor(SMS* unit) {
 
 		int bufnum= (int)fbufnum;
 
-	if(0<=bufnum<= world->mNumSndBufs) {
+	if(0 <= bufnum && bufnum <= world->mNumSndBufs) {
 		SndBuf * buf;
 
 		buf = world->mSndBufs + bufnum;
