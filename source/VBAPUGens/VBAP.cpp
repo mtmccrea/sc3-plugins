@@ -399,26 +399,27 @@ static void vbap(float g[3], int ls[3], VBAP *x)
 	int dim = x->x_dimension;
 	int neg_g_am, best_neg_g_am;
 	
-//    // new from PD
-//    // transfering the azimuth angle to a decent value
-//    if(x->x_azi > 360.0 || x->x_azi < -360.0)
-//        x->x_azi = fmod(x->x_azi, 360.0);
-//    if(x->x_azi > 180.0)
-//        x->x_azi -= 360.0;
-//    if(x->x_azi < -179.0)
-//        x->x_azi += 360.0;
-//    
-//  	
-//    // transferring the elevation to a decent value
-//    if(dim == 3){
-//        if(x->x_ele > 360.0 || x->x_ele < -360.0)
-//            x->x_ele = fmod(x->x_ele, 360.0);
-//        if(x->x_ele > 180.0)
-//            x->x_ele -= 360.0;
+    // new from PD
+    // transfering the azimuth angle to a decent value
+    if(x->x_azi > 360.0 || x->x_azi < -360.0)
+        x->x_azi = fmod(x->x_azi, 360.0);
+    if(x->x_azi > 180.0)
+        x->x_azi -= 360.0;
+    if(x->x_azi < -179.0)
+        x->x_azi += 360.0;
+    
+  	
+    // transferring the elevation to a decent value
+    if(dim == 3){
+        if(x->x_ele > 360.0 || x->x_ele < -360.0)
+            x->x_ele = fmod(x->x_ele, 360.0);
+        if(x->x_ele > 180.0)
+            x->x_ele -= 360.0;
 //        if(x->x_ele < -179.0)
-//            x->x_ele += 360.0;
-//    } else
-//        x->x_ele = 0.0;
+        if(x->x_ele < -180.0)
+            x->x_ele += 360.0;
+    } else
+        x->x_ele = 0.0;
 	
 	/* go through all defined loudspeaker sets and find the set which
 		// has all positive values. If such is not found, set with largest
@@ -462,32 +463,34 @@ static void vbap(float g[3], int ls[3], VBAP *x)
     bool src_out_of_bounds = false;
     for(i=0;i<dim;i++) {
         if(g[i]<-0.01) {
+//            printf("gain %i: %f\n", i, g[i] );
             g[i]=0.0001;
             src_out_of_bounds = true;
         }
     }
     
-    if(src_out_of_bounds) {
-        for(i = 0; i < dim; i++)
-            g[i] = 0.0;
-    }
-    
 //    if(src_out_of_bounds) {
-//        float * setmtx = &x->x_set_matx[winner_set][0];
-//        if (dim == 3) {
-//            new_cartdir[0] = setmtx[0] * g[0] + setmtx[1] * g[1] + setmtx[2] * g[2];
-//            new_cartdir[1] = setmtx[3] * g[0] + setmtx[4] * g[1] + setmtx[5] * g[2];
-//            new_cartdir[2] = setmtx[6] * g[0] + setmtx[7] * g[1] + setmtx[8] * g[2];
-//        } else {
-//            new_cartdir[0] = setmtx[0] * g[0] + setmtx[1] * g[1];
-//            new_cartdir[1] = setmtx[2] * g[0] + setmtx[3] * g[1];
-//            new_cartdir[2] = 0.f;
-//        }
-        
-//        cart_to_angle(new_cartdir, new_angle_dir);
-//        x->x_azi = (new_angle_dir[0]);
-//        x->x_ele = (new_angle_dir[1]);
+//        for(i = 0; i < dim; i++)
+//            g[i] = 0.0;
 //    }
+    
+    // something about this prevents NaNs when panning through -180 deg when theres no loudspeaker there
+    if(src_out_of_bounds) {
+        float * setmtx = &x->x_set_matx[winner_set][0];
+        if (dim == 3) {
+            new_cartdir[0] = setmtx[0] * g[0] + setmtx[1] * g[1] + setmtx[2] * g[2];
+            new_cartdir[1] = setmtx[3] * g[0] + setmtx[4] * g[1] + setmtx[5] * g[2];
+            new_cartdir[2] = setmtx[6] * g[0] + setmtx[7] * g[1] + setmtx[8] * g[2];
+        } else {
+            new_cartdir[0] = setmtx[0] * g[0] + setmtx[1] * g[1];
+            new_cartdir[1] = setmtx[2] * g[0] + setmtx[3] * g[1];
+            new_cartdir[2] = 0.f;
+        }
+        
+        cart_to_angle(new_cartdir, new_angle_dir);
+        x->x_azi = (new_angle_dir[0]);
+        x->x_ele = (new_angle_dir[1]);
+    }
     
     power = sqrt(g[0]*g[0] + g[1]*g[1] + g[2]*g[2]);
     g[0] /= power;
@@ -507,8 +510,8 @@ static inline void VBAP_calc_gain_factors(VBAP * unit)
 
 	float *final_gs = unit->final_gs;
     
-    azimuth = sc_wrap(azimuth, -180.f, 180.f);
-    elevation = sc_wrap(elevation, -180.f, 180.f);
+//    azimuth = sc_wrap(azimuth, -180.f, 180.f);
+//    elevation = sc_wrap(elevation, -180.f, 180.f);
     
 //    // new from PD
 //    // wrap azimuth into +/- 180 degrees
